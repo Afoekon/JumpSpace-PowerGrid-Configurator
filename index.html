@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Ship Power Grid Configurator</title>
     <!--
         Copyright (c) 2025 Afoekon
@@ -26,176 +26,311 @@
         SOFTWARE.
     -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <style>
-        body { font-family: 'Inter', sans-serif; }
-        .grid-container {
-            touch-action: none;
-            grid-template-columns: repeat(8, minmax(0, 1fr));
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'app-bg': '#0f172a',      
+                        'panel-bg': '#1e293b',    
+                        'grid-border': '#334155',
+                        'grid-empty': '#1e293b',  
+                        'grid-power': '#22c55e',  
+                        'grid-protected': '#3b82f6' 
+                    }
+                }
+            }
         }
+    </script>
+    <style>
+        body { font-family: 'Inter', sans-serif; touch-action: pan-y; overscroll-behavior: none; }
+        .noselect { -webkit-user-select: none; user-select: none; }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+
+        /* --- Grid Styling --- */
+        .grid-wrapper {
+            display: grid;
+            position: relative;
+            background-color: #334155; /* Border color */
+            border-left: 1px solid #334155;
+            border-top: 1px solid #334155;
+            box-sizing: border-box;
+        }
+
+        .grid-cell {
+            aspect-ratio: 1 / 1;
+            background-color: #1e293b;
+            position: relative;
+            border-right: 1px solid #334155;
+            border-bottom: 1px solid #334155;
+            box-sizing: border-box;
+        }
+
+        .grid-cell.powered {
+            background-color: #22c55e !important;
+            box-shadow: inset 0 0 4px rgba(0,0,0,0.2);
+        }
+        .grid-cell.protected {
+            background-color: #3b82f6 !important;
+        }
+
+        .grid-cell-highlight {
+            background-color: rgba(255, 255, 255, 0.2) !important;
+            z-index: 5;
+        }
+        .grid-cell-invalid {
+            background-color: rgba(239, 68, 68, 0.4) !important;
+            z-index: 5;
+        }
+
+        /* --- Component Styling --- */
         .component-plug {
             position: absolute;
             cursor: grab;
             display: grid;
-        }
-        .component-block {
-            width: 85%;
-            height: 85%;
-            border-radius: 6px;
-            background-color: rgba(245, 245, 220, 0.95);
-            border: 1px solid #fde047;
-            /* Tech pattern background */
-            background-image: url("data:image/svg+xml,%3Csvg width='20' height='20' viewBox='0 0 20 20' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%239ca3af' fill-opacity='0.1' fill-rule='evenodd'%3E%3Cpath d='M0 0h20v1h-20V0zm10 2h10v1h-10V2zM0 4h10v1H0V4zm10 6h10v1h-10v-1zM0 12h10v1H0v-1zm0 4h10v1H0v-1z'/%3E%3C/g%3E%3C/svg%3E");
-        }
-        .component-plug.powered-fully .component-block {
-            background-color: #3b82f6; /* Darker Blue */
-            border-color: #6b7280;   /* Gray Border */
-        }
-        .component-plug.powered-partially .component-block {
-            background-color: rgba(239, 68, 68, 0.95);
-            border-color: #dc2626;
-        }
-        .dragging {
-            cursor: grabbing;
-            z-index: 50;
-            opacity: 0.7;
-        }
-        .grid-cell {
-            aspect-ratio: 1 / 1;
-            transition: background-color 0.2s;
-        }
-        .grid-cell-highlight {
-            background-color: rgba(77, 163, 255, 0.3) !important;
-            outline: 1px dashed rgba(77, 163, 255, 0.8);
-            z-index: 1;
-        }
-        .header-cell {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-weight: bold;
-            color: #9ca3af;
-        }
-        .component-label {
-            position: absolute;
-            top: 0;
-            left: 50%;
-            transform: translate(-50%, -110%);
-            font-size: 11px;
-            font-weight: 500;
-            color: #e5e7eb;
-            background-color: rgba(31, 41, 55, 0.8);
-            padding: 2px 6px;
-            border-radius: 4px;
-            white-space: nowrap;
-            pointer-events: none;
+            pointer-events: auto;
+            touch-action: none;
             z-index: 10;
         }
-        .radio-label {
-            display: inline-flex;
-            align-items: center;
+        .component-plug:active { cursor: grabbing; }
+
+        .component-block {
+            width: 90%;
+            height: 90%;
+            margin: 5%;
+            border-radius: 4px;
+            background-color: #475569;
+            border: 1px solid #64748b;
+            position: relative;
+            box-shadow: inset 0 0 8px rgba(0,0,0,0.5);
+            transition: border-color 0.2s, background-color 0.2s;
+        }
+
+        /* SVG Circuit Overlay */
+        .circuit-overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+        }
+
+        /* Unpowered State (Red) */
+        .circuit-line {
+            stroke: #f87171; /* Red 400 */
+            stroke-width: 8px;
+            stroke-linecap: round;
+            transition: stroke 0.3s;
+            filter: drop-shadow(0 0 1px #991b1b);
+        }
+        .circuit-node {
+            fill: #f87171;
+            transition: fill 0.3s;
+            filter: drop-shadow(0 0 1px #991b1b);
+        }
+
+        /* Powered State (Green) */
+        .component-plug.powered-fully .circuit-line {
+            stroke: #4ade80; /* Green 400 */
+            filter: drop-shadow(0 0 4px #22c55e);
+        }
+        .component-plug.powered-fully .circuit-node {
+            fill: #4ade80;
+            filter: drop-shadow(0 0 4px #22c55e);
+        }
+        
+        .component-plug.powered-fully .component-block {
+            border-color: #4ade80;
+            box-shadow: inset 0 0 10px rgba(34, 197, 94, 0.2);
+        }
+
+        .dragging {
+            opacity: 0.8;
+            z-index: 100 !important;
+            transform: scale(1.05);
+            transition: transform 0.05s;
+            pointer-events: none; 
+        }
+
+        /* Tooltip Label Style */
+        .component-label {
+            position: absolute;
+            top: -28px; /* Position above the component */
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: rgba(15, 23, 42, 0.95); /* Dark blue/black */
+            color: #e2e8f0;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: 600;
+            white-space: nowrap;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.15s ease-in-out;
+            z-index: 50;
+            border: 1px solid #475569;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+
+        /* Show label on hover, drag or when holding via keyboard */
+        .component-plug:hover .component-label,
+        .dragging .component-label,
+        .component-plug.held .component-label {
+            opacity: 1;
+        }
+
+        /* Held state for keyboard interaction */
+        .component-plug.held {
+            opacity: 0.8;
+            z-index: 100 !important;
+            transform: scale(1.05);
+            pointer-events: none; /* Allow clicks to pass through to grid */
+        }
+        
+        /* Reset Button Style */
+        .btn-reset-text {
+            background: transparent;
+            color: #f87171;
+            border: 1px solid #7f1d1d;
+            background-color: rgba(127, 29, 29, 0.2);
+            border-radius: 4px;
+            padding: 2px 8px;
+            font-size: 10px;
+            font-weight: bold;
+            text-transform: uppercase;
             cursor: pointer;
-            margin-right: 1rem;
-            font-size: 0.875rem;
-            color: #d1d5db;
+            transition: all 0.2s;
+            line-height: normal;
         }
-        .radio-input {
-            -webkit-appearance: none;
-            appearance: none;
-            background-color: #4b5563;
-            margin: 0;
-            font: inherit;
-            color: currentColor;
-            width: 1.15em;
-            height: 1.15em;
-            border: 0.15em solid currentColor;
-            border-radius: 50%;
-            transform: translateY(-0.075em);
-            display: grid;
-            place-content: center;
+        .btn-reset-text:hover {
+            background-color: #f87171;
+            color: #1f2937;
         }
-        .radio-input::before {
-            content: "";
-            width: 0.65em;
-            height: 0.65em;
-            border-radius: 50%;
-            transform: scale(0);
-            transition: 120ms transform ease-in-out;
-            box-shadow: inset 1em 1em #3b82f6;
-        }
-        .radio-input:checked::before {
-            transform: scale(1);
+        .btn-reset-text:active {
+            transform: translateY(1px);
         }
     </style>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
 </head>
-<body class="bg-gray-900 text-gray-200 min-h-screen flex flex-col">
+<body class="bg-app-bg text-gray-200 h-screen w-screen flex flex-col overflow-hidden noselect">
 
-    <div id="app" class="container mx-auto p-4 flex-grow">
-        <header class="text-center mb-6">
-            <h1 class="text-4xl font-bold text-white">Ship Power Grid Configurator</h1>
-            <p class="text-gray-400">Select your ship and power sources, then place components on the grid.</p>
-        </header>
+    <!-- Header -->
+    <header class="bg-gray-900 border-b border-gray-800 p-4 text-center shrink-0 shadow-md z-20">
+        <h1 class="text-2xl font-bold text-white tracking-wide">Ship Power Grid Configurator</h1>
+        <p class="text-sm text-gray-400 mt-1">Drag & drop components, or use <span class="text-white font-bold">F</span> to pickup/drop and <span class="text-white font-bold">Q</span> to rotate.</p>
+    </header>
 
-        <main class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+    <!-- Main Layout -->
+    <div class="flex-1 overflow-hidden p-2 lg:p-6">
+        <div class="h-full max-w-[1800px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6">
             
-            <section id="controls-panel" class="lg:col-span-3 bg-gray-800 p-6 rounded-lg shadow-lg">
-                <h2 class="text-2xl font-bold mb-4 border-b border-gray-600 pb-2">Configuration</h2>
-                <div class="space-y-4">
-                    <div>
-                        <label for="ship-select" class="block text-sm font-medium text-gray-300 mb-1">Ship Chassis</label>
-                        <select id="ship-select" class="w-full bg-gray-700 border border-gray-600 rounded-md p-2 text-white focus:ring-2 focus:ring-blue-500 focus:outline-none"></select>
-                    </div>
-                    <div>
-                        <label for="reactor-select" class="block text-sm font-medium text-gray-300 mb-1">Reactor (Rows 1-4)</label>
-                        <select id="reactor-select" class="w-full bg-gray-700 border border-gray-600 rounded-md p-2 text-white focus:ring-2 focus:ring-blue-500 focus:outline-none"></select>
-                        <div id="reactor-mk-radios" class="mt-2 flex"></div>
-                    </div>
-                    <div>
-                        <label for="aux1-select" class="block text-sm font-medium text-gray-300 mb-1">Aux Generator 1 (Rows 5-6)</label>
-                        <select id="aux1-select" class="w-full bg-gray-700 border border-gray-600 rounded-md p-2 text-white focus:ring-2 focus:ring-blue-500 focus:outline-none"></select>
-                        <div id="aux1-mk-radios" class="mt-2 flex"></div>
-                    </div>
-                    <div>
-                        <label for="aux2-select" class="block text-sm font-medium text-gray-300 mb-1">Aux Generator 2 (Rows 7-8)</label>
-                        <select id="aux2-select" class="w-full bg-gray-700 border border-gray-600 rounded-md p-2 text-white focus:ring-2 focus:ring-blue-500 focus:outline-none"></select>
-                        <div id="aux2-mk-radios" class="mt-2 flex"></div>
-                    </div>
-                     <button id="reset-button" class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded-md transition duration-300">Reset Plugs</button>
-                </div>
-            </section>
-            
-            <section id="grid-section" class="lg:col-span-6 relative">
-                <div class="grid grid-cols-9">
-                    <div class="header-cell"></div>
-                    <div class="header-cell">A</div><div class="header-cell">B</div><div class="header-cell">C</div><div class="header-cell">D</div>
-                    <div class="header-cell">E</div><div class="header-cell">F</div><div class="header-cell">G</div><div class="header-cell">H</div>
-                </div>
-                <div id="grid-wrapper" class="grid grid-cols-9"></div>
-            </section>
+            <!-- LEFT COLUMN: Configuration -->
+            <aside class="lg:col-span-3 flex flex-col gap-4 overflow-y-auto pb-20 lg:pb-0 pr-2">
+                <div class="bg-panel-bg rounded-xl p-5 shadow-xl border border-gray-700">
+                    <h2 class="text-lg font-bold text-white mb-4 pb-2 border-b border-gray-600">Configuration</h2>
+                    
+                    <div class="space-y-6">
+                        <!-- Ship Select -->
+                        <div>
+                            <label class="block text-xs font-bold text-gray-400 uppercase mb-2">Ship Chassis</label>
+                            <select id="ship-select" class="w-full bg-gray-800 border border-gray-600 rounded px-3 py-2 text-white focus:ring-1 focus:ring-blue-500 outline-none text-sm"></select>
+                        </div>
 
-            <section id="palette-panel" class="lg:col-span-3 bg-gray-800 p-6 rounded-lg shadow-lg">
-                <h2 class="text-2xl font-bold mb-4 border-b border-gray-600 pb-2">Component Palette</h2>
-                <div id="palette-content" class="space-y-3"></div>
-            </section>
-        </main>
+                        <!-- Reactor -->
+                        <div>
+                            <label class="block text-xs font-bold text-gray-400 uppercase mb-2">Reactor (Rows 1-4)</label>
+                            <select id="reactor-select" class="w-full bg-gray-800 border border-gray-600 rounded px-3 py-2 text-white mb-2 outline-none text-sm"></select>
+                            <div id="reactor-mk-radios" class="flex gap-3"></div>
+                        </div>
+
+                        <!-- Aux 1 -->
+                        <div>
+                            <label class="block text-xs font-bold text-gray-400 uppercase mb-2">Aux Gen 1 (Rows 5-6)</label>
+                            <select id="aux1-select" class="w-full bg-gray-800 border border-gray-600 rounded px-3 py-2 text-white mb-2 outline-none text-sm"></select>
+                            <div id="aux1-mk-radios" class="flex gap-3"></div>
+                        </div>
+
+                        <!-- Aux 2 -->
+                        <div>
+                            <label class="block text-xs font-bold text-gray-400 uppercase mb-2">Aux Gen 2 (Rows 7-8)</label>
+                            <select id="aux2-select" class="w-full bg-gray-800 border border-gray-600 rounded px-3 py-2 text-white mb-2 outline-none text-sm"></select>
+                            <div id="aux2-mk-radios" class="flex gap-3"></div>
+                        </div>
+
+                        <button id="reset-button" type="button" class="w-full mt-2 bg-red-600/90 hover:bg-red-600 text-white font-bold py-3 px-4 rounded-lg transition-colors shadow-lg text-sm uppercase tracking-wide">
+                            Reset All Plugs
+                        </button>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- CENTER COLUMN: Grid -->
+            <main class="lg:col-span-6 flex flex-col items-center overflow-hidden relative">
+                
+                <div class="relative flex flex-col items-center justify-center h-full w-full overflow-auto" id="grid-container-area">
+                    
+                    <div class="flex flex-col items-center">
+                        <!-- Column Headers -->
+                        <div class="flex mb-1 pl-8 box-border" id="col-headers-container">
+                            <div class="flex w-full text-gray-500 font-bold text-xs font-mono" id="col-headers"></div>
+                        </div>
+
+                        <div class="flex relative">
+                            <!-- Row Headers -->
+                            <div class="flex flex-col justify-between text-gray-500 font-bold text-xs font-mono pr-2 py-1 w-8 text-right" id="row-headers"></div>
+
+                            <!-- The Grid -->
+                            <div id="grid-wrapper" class="grid-wrapper rounded shadow-2xl border-2 border-gray-700"></div>
+                        </div>
+                    </div>
+                </div>
+            </main>
+
+            <!-- RIGHT COLUMN: Palette -->
+            <aside class="lg:col-span-3 flex flex-col overflow-hidden">
+                <div class="bg-panel-bg rounded-xl shadow-xl border border-gray-700 flex flex-col h-full">
+                    <div class="p-4 border-b border-gray-600 shrink-0 bg-gray-800/50 rounded-t-xl">
+                        <h2 class="text-lg font-bold text-white">Component Palette</h2>
+                    </div>
+                    
+                    <div id="palette-scroll" class="flex-1 overflow-y-auto p-4 space-y-4">
+                        <!-- Dynamic Palette Content -->
+                    </div>
+                </div>
+            </aside>
+
+        </div>
     </div>
-
-    <footer class="text-center p-4 mt-8 text-xs text-gray-500">
+    
+    <!-- Footer -->
+    <footer class="border-t border-gray-800 p-3 text-center text-[10px] text-gray-600 bg-gray-900 shrink-0 z-20">
         <p>Copyright (c) 2025 Afoekon. Code is licensed under the MIT License.</p>
         <p class="mt-1">This is an unofficial fan-made tool. All component names, shapes, and game concepts are the intellectual property of the original game developers.</p>
+        <p class="mt-1">Component visuals are based on Amity's original design. Credit to Amity for the component appearance inspiration.</p>
     </footer>
+
+    <!-- Custom Confirm Modal -->
+    <div id="confirm-modal" class="fixed inset-0 bg-black/80 z-50 hidden flex items-center justify-center backdrop-blur-sm">
+        <div class="bg-panel-bg border border-gray-600 p-6 rounded-xl shadow-2xl max-w-sm text-center transform scale-100 transition-transform">
+            <h3 class="text-xl font-bold text-white mb-2">Confirm Action</h3>
+            <p id="confirm-msg" class="text-gray-300 mb-6 text-sm">Are you sure you want to proceed?</p>
+            <div class="flex justify-center gap-4">
+                <button id="confirm-cancel" class="px-4 py-2 bg-gray-700 text-gray-200 rounded hover:bg-gray-600 font-medium transition-colors">Cancel</button>
+                <button id="confirm-ok" class="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-500 font-bold shadow-lg transition-colors">Confirm</button>
+            </div>
+        </div>
+    </div>
 
     <script>
         document.addEventListener('DOMContentLoaded', () => {
             const GRID_ROWS = 16;
             const GRID_COLS = 8;
-             const COLORS = {
-                unpowered: '#374151',
-                normal: '#2ECC71',
-                protected: '#4DA3FF'
-            };
+
+            // --- Data ---
             const appData = {
                 reactors: {
                     'Split Reactor': {
@@ -208,7 +343,7 @@
                         'MK II':[[0,0,1,1,1,1,0,0],[0,0,2,2,2,2,0,0],[0,0,2,2,2,2,0,0],[0,0,2,2,2,2,0,0]],
                         'MK III':[[0,0,2,2,2,2,0,0],[0,0,2,2,2,2,0,0],[0,0,2,2,2,2,0,0],[0,0,2,2,2,2,0,0]],
                     },
-                    'Materia Scatter Reactor': {
+                     'Materia Scatter Reactor': {
                         'MK I': [[1,1,1,1,1,1,1,1],[0,1,0,1,1,0,1,0],[1,1,1,1,1,1,1,1],[2,0,2,0,0,2,0,2]],
                         'MK II':[[1,1,1,1,1,1,1,1],[0,1,0,1,1,0,1,0],[1,2,2,1,1,2,2,1],[2,0,2,0,0,2,0,2]],
                         'MK III':[[1,1,1,1,1,1,1,1],[0,2,0,1,1,0,2,0],[2,2,2,2,2,2,2,2],[2,0,2,0,0,2,0,2]],
@@ -239,75 +374,64 @@
                 components: {
                     'Sector Scanner':{category:'Sensor',shape:[[1,1]]},
                     'Supply Uplink Unit': {
-                        category: 'Sensor',
-                        type: 'custom',
+                        category: 'Sensor', type: 'custom',
                         rotations: [
                             [{r:0, c:1}, {r:0, c:2}, {r:1, c:0}, {r:1, c:1}],
                             [{r:0, c:0}, {r:1, c:0}, {r:1, c:1}, {r:2, c:1}],
-                            [{r:0, c:1}, {r:0, c:2}, {r:1, c:0}, {r:1, c:1}],
-                            [{r:0, c:0}, {r:1, c:0}, {r:1, c:1}, {r:2, c:1}],
+                            [{r:0, c:1}, {r:0, c:2}, {r:1, c:0}, {r:1, c:1}], // Fixed rotation loop
+                            [{r:0, c:0}, {r:1, c:0}, {r:1, c:1}, {r:2, c:1}]
                         ],
                         bounds: [[2, 3], [3, 2], [2, 3], [3, 2]]
                     },
                     'Vector Targeting Module':{category:'Sensor',shape:[[1,1,1],[1,0,0]]},
                     'Fragment Cannon MK I':{category:'Pilot Canon',shape:[[1,1,1]]},
-                    'Fragment Cannon MK II/III': {
-                        category: 'Pilot Canon',
-                        type: 'custom',
+                    'Fragment Cannon MK II/III': { category: 'Pilot Canon', type: 'custom',
                         rotations: [
                             [{r:0,c:0}, {r:0,c:1}, {r:0,c:2}, {r:1,c:1}],
                             [{r:0,c:1}, {r:1,c:0}, {r:1,c:1}, {r:2,c:1}],
                             [{r:0,c:1}, {r:1,c:0}, {r:1,c:1}, {r:1,c:2}],
                             [{r:0,c:0}, {r:1,c:0}, {r:1,c:1}, {r:2,c:0}]
-                        ],
-                        bounds: [ [2, 3], [3, 2], [2, 3], [3, 2] ]
+                        ], 
+                        bounds: [[2,3], [3,2], [2,3], [3,2]]
                     },
                     'Rapid Pulse Cannon':{category:'Pilot Canon',shape:[[1,1,1],[1,1,1]]},
-                    'Disruptor Lasers MK I/II': {
-                        category: 'Pilot Canon',
-                        type: 'custom',
+                    'Disruptor Lasers MK I/II': { category: 'Pilot Canon', type: 'custom',
                         rotations: [
                             [{r:0,c:0}, {r:0,c:1}, {r:1,c:0}],
                             [{r:0,c:0}, {r:0,c:1}, {r:1,c:1}],
                             [{r:0,c:1}, {r:1,c:0}, {r:1,c:1}],
                             [{r:0,c:0}, {r:1,c:0}, {r:1,c:1}]
-                        ],
-                        bounds: [ [2, 2], [2, 2], [2, 2], [2, 2] ]
+                        ], 
+                        bounds: [[2, 2], [2, 2], [2, 2], [2, 2]]
                     },
                     'Disruptor Lasers MK III': { category: 'Pilot Canon', shape: [[1,1]]},
-                    'Bolt Accelerator': {
-                        category: 'Pilot Canon',
-                        type: 'custom',
-                        rotations: [
+                    'Bolt Accelerator': { category: 'Pilot Canon', type: 'custom',
+                         rotations: [
                             [{r:0,c:1}, {r:0,c:0}, {r:0,c:2}, {r:1,c:0}, {r:1,c:2}],
                             [{r:0,c:1}, {r:1,c:1}, {r:2,c:1}, {r:0,c:0}, {r:2,c:0}],
                             [{r:1,c:1}, {r:1,c:0}, {r:1,c:2}, {r:0,c:0}, {r:0,c:2}],
                             [{r:0,c:0}, {r:1,c:0}, {r:2,c:0}, {r:0,c:1}, {r:2,c:1}]
-                        ],
-                        bounds: [ [2, 3], [3, 2], [2, 3], [3, 2] ]
+                         ], 
+                         bounds: [[2,3], [3,2], [2,3], [3,2]]
                     },
                     'Assault Turrets':{category:'Multi Turret System',shape:[[1,1,1],[1,0,0]]},
-                    'Gatling Turrets': {
-                        category: 'Multi Turret System',
-                        type: 'custom',
+                    'Gatling Turrets': { category: 'Multi Turret System', type:'custom',
                         rotations: [
                             [{r:0,c:0}, {r:0,c:1}, {r:0,c:2}, {r:1,c:0}, {r:1,c:1}, {r:1,c:2}, {r:2,c:0}],
                             [{r:0,c:0}, {r:0,c:1}, {r:0,c:2}, {r:1,c:1}, {r:1,c:2}, {r:2,c:1}, {r:2,c:2}],
                             [{r:0,c:2}, {r:1,c:0}, {r:1,c:1}, {r:1,c:2}, {r:2,c:0}, {r:2,c:1}, {r:2,c:2}],
                             [{r:0,c:0}, {r:0,c:1}, {r:1,c:0}, {r:1,c:1}, {r:2,c:0}, {r:2,c:1}, {r:2,c:2}]
-                        ],
-                        bounds: [ [3, 3], [3, 3], [3, 3], [3, 3] ]
+                        ], 
+                        bounds:[[3,3], [3,3], [3,3], [3,3]]
                     },
-                    'Mining Lasers MK I/II': {
-                        category: 'Multi Turret System',
-                        type: 'custom',
+                    'Mining Lasers MK I/II': { category: 'Multi Turret System', type: 'custom',
                         rotations: [
                             [{r:0,c:0}, {r:0,c:1}, {r:1,c:0}],
                             [{r:0,c:0}, {r:0,c:1}, {r:1,c:1}],
                             [{r:0,c:1}, {r:1,c:0}, {r:1,c:1}],
                             [{r:0,c:0}, {r:1,c:0}, {r:1,c:1}]
-                        ],
-                        bounds: [ [2, 2], [2, 2], [2, 2], [2, 2] ]
+                        ], 
+                        bounds: [[2, 2], [2, 2], [2, 2], [2, 2]]
                     },
                     'Mining Lasers MK III': {category:'Multi Turret System',shape:[[1,1]]},
                     'Flak Launcher Turrets':{category:'Multi Turret System',shape:[[1,1,1,1],[1,0,0,1]]},
@@ -319,16 +443,14 @@
                     'Mass Ejector Engine':{category:'Engine',shape:[[1,1,1]]},
                     'Nitro Pulse Engine':{category:'Engine',shape:[[1,1,1,1]]},
                     'Microplasma Engine':{category:'Engine',shape:[[1]]},
-                    'Jump Drive': {
-                        category: 'Jump Drive',
-                        type: 'custom',
+                    'Jump Drive': { category: 'Jump Drive', type: 'custom',
                         rotations: [
                             [{r:0,c:0}, {r:0,c:1}, {r:1,c:0}],
                             [{r:0,c:0}, {r:0,c:1}, {r:1,c:1}],
                             [{r:0,c:1}, {r:1,c:0}, {r:1,c:1}],
                             [{r:0,c:0}, {r:1,c:0}, {r:1,c:1}]
-                        ],
-                        bounds: [ [2, 2], [2, 2], [2, 2], [2, 2] ]
+                        ], 
+                        bounds: [[2, 2], [2, 2], [2, 2], [2, 2]]
                     },
                 },
                 ships: {
@@ -338,597 +460,781 @@
             };
 
             let state = {
-                selectedShip:'C-3 Catamaran',
-                selectedReactor:'Split Reactor', selectedReactorMK: 'MK I',
-                selectedAux1:'Bio Fission Generator', selectedAux1MK: 'MK I',
-                selectedAux2:'Bio Fission Generator', selectedAux2MK: 'MK I',
-                powerGrid:[], placedPlugs:[], plugCounter:0, activeSelection: null 
+                selectedShip: Object.keys(appData.ships)[0],
+                selectedReactor: Object.keys(appData.reactors)[0], selectedReactorMK: 'MK I',
+                selectedAux1: Object.keys(appData.auxGenerators)[0], selectedAux1MK: 'MK I',
+                selectedAux2: Object.keys(appData.auxGenerators)[0], selectedAux2MK: 'MK I',
+                powerGrid: [], placedPlugs: [], plugCounter: 0,
+                
+                // New State for Keyboard interaction
+                hoveredPlug: null,
+                heldPlug: null
             };
 
-            const gridWrapper = document.getElementById('grid-wrapper');
-            const gridSection = document.getElementById('grid-section');
-            const paletteContent = document.getElementById('palette-content');
-            const shipSelect = document.getElementById('ship-select');
-            const reactorSelect = document.getElementById('reactor-select');
-            const aux1Select = document.getElementById('aux1-select');
-            const aux2Select = document.getElementById('aux2-select');
-            const resetButton = document.getElementById('reset-button');
-            
-            function init() {
-                try {
-                    populateDropdown(shipSelect, Object.keys(appData.ships));
-                    populateDropdown(reactorSelect, Object.keys(appData.reactors));
-                    populateDropdown(aux1Select, Object.keys(appData.auxGenerators));
-                    populateDropdown(aux2Select, Object.keys(appData.auxGenerators));
-                    createMkRadios(document.getElementById('reactor-mk-radios'), 'reactor-mk');
-                    createMkRadios(document.getElementById('aux1-mk-radios'), 'aux1-mk');
-                    createMkRadios(document.getElementById('aux2-mk-radios'), 'aux2-mk');
-                    
-                    createGrid();
-                    updateStateFromUI();
-                    updatePowerGrid();
-                    renderPalette();
-                    addEventListeners();
-                } catch (error) {
-                    console.error("Initialization failed:", error);
-                    document.body.innerHTML = `<div class="text-red-500 p-8">Application failed to load. Check console for details.</div>`;
+            // Global mouse position tracker
+            let mousePos = { x: 0, y: 0 };
+            document.addEventListener('mousemove', (e) => {
+                mousePos.x = e.clientX;
+                mousePos.y = e.clientY;
+                if(state.heldPlug) {
+                    updateHeldPlug();
                 }
+            });
+            
+            // Global click listener for drop action
+            document.addEventListener('mousedown', (e) => {
+                if(state.heldPlug && e.button === 0) {
+                     dropHeldPlug();
+                }
+            });
+
+            // --- Modal Logic ---
+            const modal = document.getElementById('confirm-modal');
+            const modalMsg = document.getElementById('confirm-msg');
+            const btnOk = document.getElementById('confirm-ok');
+            const btnCancel = document.getElementById('confirm-cancel');
+            let onConfirm = null;
+
+            function showConfirm(msg, callback) {
+                modalMsg.textContent = msg;
+                onConfirm = callback;
+                modal.classList.remove('hidden');
             }
 
-            function addEventListeners() {
-                shipSelect.addEventListener('change', handleShipChange);
-                reactorSelect.addEventListener('change', handlePowerSourceChange);
-                aux1Select.addEventListener('change', handlePowerSourceChange);
-                aux2Select.addEventListener('change', handlePowerSourceChange);
+            function hideModal() {
+                modal.classList.add('hidden');
+                onConfirm = null;
+            }
+
+            btnCancel.onclick = hideModal;
+            btnOk.onclick = () => {
+                if(onConfirm) onConfirm();
+                hideModal();
+            };
+
+            // --- Elements ---
+            const gridWrapper = document.getElementById('grid-wrapper');
+            const paletteScroll = document.getElementById('palette-scroll');
+
+            function init() {
+                populateSelect('ship-select', Object.keys(appData.ships));
+                populateSelect('reactor-select', Object.keys(appData.reactors));
+                populateSelect('aux1-select', Object.keys(appData.auxGenerators));
+                populateSelect('aux2-select', Object.keys(appData.auxGenerators));
                 
-                document.querySelectorAll('input[name="reactor-mk"]').forEach(radio => radio.addEventListener('change', handlePowerSourceChange));
-                document.querySelectorAll('input[name="aux1-mk"]').forEach(radio => radio.addEventListener('change', handlePowerSourceChange));
-                document.querySelectorAll('input[name="aux2-mk"]').forEach(radio => radio.addEventListener('change', handlePowerSourceChange));
+                createMkRadios('reactor-mk-radios', 'reactor-mk');
+                createMkRadios('aux1-mk-radios', 'aux1-mk');
+                createMkRadios('aux2-mk-radios', 'aux2-mk');
 
-                resetButton.addEventListener('click', resetAllPlugs);
-                document.addEventListener('keydown', (e) => {
-                    if (e.key === 'Escape') {
-                        cancelActiveSelection();
-                    }
-                });
+                createGrid();
+                updateStateFromUI();
+                updatePowerGrid();
+                renderPalette();
+                
+                addEventListeners();
+                
+                window.addEventListener('resize', debounce(resizeGrid, 100));
+                setTimeout(resizeGrid, 10);
             }
 
+            // --- Grid Creation & Sizing ---
+            
             function createGrid() {
                 gridWrapper.innerHTML = '';
-                state.powerGrid = Array(GRID_ROWS).fill(0).map(() => Array(GRID_COLS).fill(0));
+                gridWrapper.style.gridTemplateColumns = `repeat(${GRID_COLS}, 1fr)`;
+                gridWrapper.style.gridTemplateRows = `repeat(${GRID_ROWS}, 1fr)`;
+
+                const colHeaderEl = document.getElementById('col-headers');
+                colHeaderEl.innerHTML = '';
+                ['A','B','C','D','E','F','G','H'].forEach(letter => {
+                    const d = document.createElement('div'); d.textContent = letter; 
+                    d.className = "flex-1 text-center";
+                    colHeaderEl.appendChild(d);
+                });
+
+                const rowHeaderEl = document.getElementById('row-headers');
+                rowHeaderEl.innerHTML = '';
+                for(let i=1; i<=GRID_ROWS; i++) {
+                    const d = document.createElement('div'); d.textContent = i; 
+                    d.className = "flex-1 flex items-center justify-end";
+                    rowHeaderEl.appendChild(d);
+                }
+
                 for (let r = 0; r < GRID_ROWS; r++) {
-                    const header = document.createElement('div');
-                    header.className = 'header-cell';
-                    header.textContent = r + 1;
-                    gridWrapper.appendChild(header);
                     for (let c = 0; c < GRID_COLS; c++) {
                         const cell = document.createElement('div');
                         cell.id = `cell-${r}-${c}`;
-                        cell.className = 'grid-cell border';
-                        cell.style.borderColor = '#4B5563'; 
-                        cell.style.backgroundColor = COLORS.unpowered;
+                        cell.className = 'grid-cell';
                         gridWrapper.appendChild(cell);
                     }
                 }
-                gridWrapper.style.gridTemplateColumns = `30px repeat(${GRID_COLS}, 1fr)`;
             }
 
-             function createMkRadios(container, name) {
-                ['MK I', 'MK II', 'MK III'].forEach((mk, index) => {
-                    const label = document.createElement('label');
-                    label.className = 'radio-label';
-                    const input = document.createElement('input');
-                    input.type = 'radio';
-                    input.name = name;
-                    input.value = mk;
-                    input.className = 'radio-input';
-                    if (index === 0) input.checked = true;
-                    const text = document.createElement('span');
-                    text.textContent = mk;
-                    text.className = 'ml-2';
-                    label.appendChild(input);
-                    label.appendChild(text);
-                    container.appendChild(label);
+            function resizeGrid() {
+                const container = document.getElementById('grid-container-area');
+                const h = container.clientHeight - 60; 
+                const w = container.clientWidth - 60;
+                const cellSize = Math.floor(Math.min(h/16, w/8));
+                
+                const finalWidth = cellSize * 8;
+                const finalHeight = cellSize * 16;
+
+                const wrapper = document.getElementById('grid-wrapper');
+                wrapper.style.width = `${finalWidth}px`;
+                wrapper.style.height = `${finalHeight}px`;
+
+                const colContainer = document.getElementById('col-headers-container');
+                colContainer.style.width = `${finalWidth + 32}px`;
+
+                const rowContainer = document.getElementById('row-headers');
+                rowContainer.style.height = `${finalHeight}px`;
+
+                state.placedPlugs.forEach(plug => {
+                    const el = document.getElementById(plug.id);
+                    if(el) {
+                        el.style.transform = `translate(${plug.left * cellSize}px, ${plug.top * cellSize}px)`;
+                        renderPlugVisuals(el, plug, cellSize);
+                    }
                 });
             }
 
-            function populateDropdown(selectElement, options) {
-                options.forEach(option => {
-                    const opt = document.createElement('option');
-                    opt.value = option; opt.textContent = option;
-                    selectElement.appendChild(opt);
-                });
-            }
+            // --- Logic ---
 
             function updateStateFromUI() {
-                state.selectedShip = shipSelect.value;
-                state.selectedReactor = reactorSelect.value;
-                state.selectedAux1 = aux1Select.value;
-                state.selectedAux2 = aux2Select.value;
+                state.selectedShip = document.getElementById('ship-select').value;
+                state.selectedReactor = document.getElementById('reactor-select').value;
+                state.selectedAux1 = document.getElementById('aux1-select').value;
+                state.selectedAux2 = document.getElementById('aux2-select').value;
+                
                 state.selectedReactorMK = document.querySelector('input[name="reactor-mk"]:checked')?.value || 'MK I';
                 state.selectedAux1MK = document.querySelector('input[name="aux1-mk"]:checked')?.value || 'MK I';
                 state.selectedAux2MK = document.querySelector('input[name="aux2-mk"]:checked')?.value || 'MK I';
             }
 
-            function validateAndRemovePlugs() {
-                const newShipLoadout = appData.ships[state.selectedShip];
-                const plugsToRemove = [];
-                const categoryCounts = {};
-
-                [...state.placedPlugs].reverse().forEach(plug => {
-                    const category = appData.components[plug.name].category;
-                    categoryCounts[category] = (categoryCounts[category] || 0) + 1;
-                    const limit = newShipLoadout[category] === undefined ? 99 : newShipLoadout[category];
-                    if (categoryCounts[category] > limit) {
-                        plugsToRemove.push(plug.id);
-                    }
-                });
-
-                if (plugsToRemove.length > 0) {
-                    plugsToRemove.forEach(plugId => {
-                        document.getElementById(plugId)?.remove();
-                    });
-                    state.placedPlugs = state.placedPlugs.filter(plug => !plugsToRemove.includes(plug.id));
-                }
-            }
-            
-            function handleShipChange() {
-                cancelActiveSelection();
-                updateStateFromUI();
-                validateAndRemovePlugs();
-                renderPalette();
-            }
-
-            function getCellColor(powerValue) {
-                if (powerValue === 1) return COLORS.normal;
-                if (powerValue === 2) return COLORS.protected;
-                return COLORS.unpowered;
-            }
-
-            function handlePowerSourceChange() {
-                updateStateFromUI();
-                updatePowerGrid();
-                state.placedPlugs.forEach(checkPlugPower);
-            }
-
             function updatePowerGrid() {
-                const reactorData = appData.reactors[state.selectedReactor] || {};
-                const reactorLayout = reactorData[state.selectedReactorMK] || reactorData['MK I'] || [];
+                state.powerGrid = Array(GRID_ROWS).fill(0).map(() => Array(GRID_COLS).fill(0));
 
-                const aux1Data = appData.auxGenerators[state.selectedAux1] || {};
-                const aux1Layout = aux1Data[state.selectedAux1MK] || aux1Data['MK I'] || [];
+                const merge = (source, name, mk, rowOffset) => {
+                    const layout = (appData[source][name] && (appData[source][name][mk] || appData[source][name]['MK I'])) || [];
+                    if(!layout || layout.length === 0) return;
+                    
+                    for(let r=0; r<layout.length; r++) {
+                        for(let c=0; c<layout[0].length; c++) {
+                            if(rowOffset+r < GRID_ROWS && c < GRID_COLS) {
+                                state.powerGrid[rowOffset+r][c] = layout[r][c];
+                            }
+                        }
+                    }
+                };
 
-                const aux2Data = appData.auxGenerators[state.selectedAux2] || {};
-                const aux2Layout = aux2Data[state.selectedAux2MK] || aux2Data['MK I'] || [];
+                merge('reactors', state.selectedReactor, state.selectedReactorMK, 0);
+                merge('auxGenerators', state.selectedAux1, state.selectedAux1MK, 4);
+                merge('auxGenerators', state.selectedAux2, state.selectedAux2MK, 6);
 
                 for (let r = 0; r < GRID_ROWS; r++) {
                     for (let c = 0; c < GRID_COLS; c++) {
-                        let powerValue = 0;
-                        if (r < 4) {
-                            powerValue = (reactorLayout[r] && typeof reactorLayout[r][c] !== 'undefined') ? reactorLayout[r][c] : 0;
-                        } else if (r < 6) {
-                            const auxR = r - 4;
-                            powerValue = (aux1Layout[auxR] && typeof aux1Layout[auxR][c] !== 'undefined') ? aux1Layout[auxR][c] : 0;
-                        } else if (r < 8) {
-                            const auxR = r - 6;
-                            powerValue = (aux2Layout[auxR] && typeof aux2Layout[auxR][c] !== 'undefined') ? aux2Layout[auxR][c] : 0;
-                        }
-                        
-                        if (state.powerGrid[r]) {
-                             state.powerGrid[r][c] = powerValue;
-                        }
-
                         const cell = document.getElementById(`cell-${r}-${c}`);
-                        if (cell) {
-                            cell.style.backgroundColor = getCellColor(powerValue);
-                        }
+                        const val = state.powerGrid[r][c];
+                        cell.className = 'grid-cell transition-colors duration-200'; 
+                        if (val === 1) cell.classList.add('powered');
+                        if (val === 2) cell.classList.add('protected');
                     }
                 }
+                state.placedPlugs.forEach(checkPlugPower);
+                renderPalette(); 
             }
-            
-            function getPlacedComponentCounts() {
-                const counts = {};
-                state.placedPlugs.forEach(plug => {
-                    const category = appData.components[plug.name].category;
-                    counts[category] = (counts[category] || 0) + 1;
-                });
-                return counts;
-            }
+
+            // --- Palette ---
 
             function renderPalette() {
-                paletteContent.innerHTML = '';
-                const shipLoadout = appData.ships[state.selectedShip];
-                const placedCounts = getPlacedComponentCounts();
-                const categoriesInShip = Object.keys(shipLoadout);
-                const allCategories = [...new Set(Object.values(appData.components).map(c => c.category))];
+                paletteScroll.innerHTML = '';
+                const shipLimits = appData.ships[state.selectedShip];
+                const counts = {}; 
+                state.placedPlugs.forEach(p => counts[p.category] = (counts[p.category] || 0) + 1);
 
-                allCategories.sort().forEach(category => {
-                     if (!categoriesInShip.includes(category)) return;
+                const categories = {};
+                Object.entries(appData.components).forEach(([name, data]) => {
+                    if(!categories[data.category]) categories[data.category] = [];
+                    categories[data.category].push(name);
+                });
 
-                    const limit = shipLoadout[category];
-                    if (limit === 0) return;
+                Object.entries(categories).forEach(([cat, items]) => {
+                    if(shipLimits[cat] === undefined) return; 
 
-                    let reserved = 0;
-                    if (state.activeSelection && appData.components[state.activeSelection.plug.name].category === category) {
-                        reserved = 1;
-                    }
-                    const placed = placedCounts[category] || 0;
-                    const totalUsed = placed + reserved;
-
-                    const categoryDiv = document.createElement('div');
-                    categoryDiv.className = "border border-gray-700 p-3 rounded-md";
+                    const limit = shipLimits[cat];
+                    const current = counts[cat] || 0;
                     
-                    const headerDiv = document.createElement('div');
-                    headerDiv.className = "flex justify-between items-center mb-2";
-
-                    const header = document.createElement('h3');
-                    header.className = "text-lg font-semibold text-white";
-                    header.textContent = `${category} (${totalUsed}/${limit})`;
-                    headerDiv.appendChild(header);
-
-                    if (placed > 0) {
-                        const categoryResetButton = document.createElement('button');
-                        categoryResetButton.textContent = 'Reset';
-                        categoryResetButton.className = 'text-xs bg-gray-600 hover:bg-gray-700 text-gray-200 font-semibold py-1 px-2 rounded-md transition-colors';
-                        categoryResetButton.onclick = () => resetCategoryPlugs(category);
-                        headerDiv.appendChild(categoryResetButton);
-                    }
-
-                    categoryDiv.appendChild(headerDiv);
-
-                    const componentsInCategory = Object.keys(appData.components).filter(name => appData.components[name].category === category);
+                    const container = document.createElement('div');
+                    container.className = "bg-gray-800 rounded-lg p-3 border border-gray-700 shadow-sm";
                     
-                    componentsInCategory.forEach(compName => {
-                        const canCreate = totalUsed < limit;
-                        const button = document.createElement('button');
-                        button.textContent = `Create ${compName}`;
-                        button.className = `w-full text-sm py-1 px-2 mt-1 rounded-md transition duration-200 ${canCreate ? 'bg-blue-600 hover:bg-blue-700 text-white' : 'bg-gray-600 text-gray-400 cursor-not-allowed'}`;
-                        button.disabled = !canCreate;
-                        button.onclick = (e) => createPlug(compName, e);
-                        categoryDiv.appendChild(button);
+                    // Header with Reset Button
+                    const header = document.createElement('div');
+                    header.className = "flex justify-between items-center mb-3 pb-2 border-b border-gray-700";
+                    
+                    const titleSpan = document.createElement('span');
+                    titleSpan.className = "font-bold text-xs uppercase text-gray-300 tracking-wider";
+                    titleSpan.textContent = `${cat} (${current}/${limit})`;
+                    header.appendChild(titleSpan);
+
+                    // Always show reset button for category
+                    const resetBtn = document.createElement('button');
+                    resetBtn.textContent = 'Reset'; 
+                    resetBtn.type = 'button';
+                    resetBtn.className = "btn-reset-text";
+                    resetBtn.title = `Clear all ${cat}s`;
+                    resetBtn.onclick = () => resetCategory(cat);
+                    header.appendChild(resetBtn);
+
+                    container.appendChild(header);
+
+                    const gridDiv = document.createElement('div');
+                    gridDiv.className = "grid grid-cols-1 gap-2";
+
+                    items.forEach(name => {
+                        const btn = document.createElement('button');
+                        const isFull = current >= limit;
+                        btn.className = `w-full text-left text-xs py-2 px-3 rounded transition-all font-medium flex justify-between items-center ${isFull ? 'bg-gray-700 text-gray-500 cursor-not-allowed opacity-50' : 'bg-blue-600 hover:bg-blue-500 text-white hover:shadow-md'}`;
+                        btn.textContent = name.replace(/^(Create )/, ''); // Clean name
+                        btn.disabled = isFull;
+                        btn.onclick = () => createPlug(name);
+                        
+                        // Add dot indicator
+                        if (!isFull) {
+                             const dot = document.createElement('span');
+                             dot.className = "w-2 h-2 bg-blue-300 rounded-full opacity-75";
+                             btn.appendChild(dot);
+                        }
+                        
+                        gridDiv.appendChild(btn);
                     });
-                    paletteContent.appendChild(categoryDiv);
+                    container.appendChild(gridDiv);
+                    paletteScroll.appendChild(container);
                 });
             }
 
-            function cancelActiveSelection() {
-                if (state.activeSelection) {
-                    state.activeSelection.element.remove();
-                    state.activeSelection = null;
-                    renderPalette();
-                }
-            }
-
-            function createPlug(name, clickEvent) {
-                cancelActiveSelection(); 
-
-                const component = appData.components[name];
-                state.plugCounter++;
-                const newPlug = {
-                    id: `plug-${state.plugCounter}`, name: name,
-                    top: -1, left: -1, isPowered: false, isPlaced: false
-                };
+            function resetCategory(category) {
+                // Remove specific components
+                const toRemove = state.placedPlugs.filter(p => p.category === category);
+                toRemove.forEach(p => {
+                    document.getElementById(p.id)?.remove();
+                });
                 
-                if (component.type === 'custom') {
-                    newPlug.type = 'custom';
-                    newPlug.rotations = component.rotations;
-                    newPlug.bounds = component.bounds;
-                    newPlug.currentRotation = 0;
-                } else {
-                    newPlug.shape = JSON.parse(JSON.stringify(component.shape));
-                }
-
-                const plugEl = document.createElement('div');
-                plugEl.id = newPlug.id;
-                plugEl.className = 'component-plug';
-                plugEl.style.left = '-9999px'; 
-                plugEl.style.top = '-9999px';
+                // Update state
+                state.placedPlugs = state.placedPlugs.filter(p => p.category !== category);
                 
-                state.activeSelection = { plug: newPlug, element: plugEl };
-
-                renderPlugShape(plugEl, newPlug);
-                gridSection.appendChild(plugEl);
-                makeDraggable(plugEl, newPlug, clickEvent);
                 renderPalette();
             }
 
-            function getOccupiedCells(plug, gridRow, gridCol) {
-                const cells = [];
-                if (plug.type === 'custom') {
-                    const offsets = plug.rotations[plug.currentRotation];
-                    for (const offset of offsets) {
-                        cells.push({ r: gridRow + offset.r, c: gridCol + offset.c });
-                    }
+            // --- Plug Management ---
+
+            function createPlug(name) {
+                state.plugCounter++;
+                const data = appData.components[name];
+                const plug = {
+                    id: `plug-${state.plugCounter}`,
+                    name: name,
+                    category: data.category,
+                    top: 8, left: 2,
+                    isPowered: false,
+                    rotationIndex: 0
+                };
+
+                if(data.type === 'custom') {
+                    plug.type = 'custom';
+                    plug.rotations = JSON.parse(JSON.stringify(data.rotations));
+                    plug.bounds = JSON.parse(JSON.stringify(data.bounds));
                 } else {
-                    for (let r = 0; r < plug.shape.length; r++) {
-                        for (let c = 0; c < plug.shape[0].length; c++) {
-                            if (plug.shape[r][c] === 1) {
-                                cells.push({ r: gridRow + r, c: gridCol + c });
-                            }
-                        }
-                    }
+                    plug.shape = JSON.parse(JSON.stringify(data.shape));
                 }
-                return cells;
+
+                renderPlugElement(plug);
+                state.placedPlugs.push(plug);
+                checkPlugPower(plug);
+                renderPalette();
             }
 
-            function renderPlugShape(plugEl, plug) {
-                const headerColWidth = 30;
-                const gridPlayAreaWidth = gridWrapper.clientWidth - headerColWidth;
-                const cellWidth = gridPlayAreaWidth / GRID_COLS;
-                const cellHeight = gridWrapper.clientHeight / GRID_ROWS;
-                
-                plugEl.innerHTML = '';
-                const labelEl = document.createElement('div');
-                labelEl.className = 'component-label';
-                labelEl.textContent = plug.name;
-                plugEl.appendChild(labelEl);
-                
-                if (plug.type === 'custom') {
-                    const bounds = plug.bounds[plug.currentRotation % plug.bounds.length];
-                    const rows = bounds[0];
-                    const cols = bounds[1];
-                    const offsets = plug.rotations[plug.currentRotation % plug.rotations.length];
-                    
-                    plugEl.style.width = `${cols * cellWidth}px`;
-                    plugEl.style.height = `${rows * cellHeight}px`;
-                    plugEl.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
-                    plugEl.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+            function renderPlugElement(plug) {
+                const el = document.createElement('div');
+                el.id = plug.id;
+                el.className = 'component-plug';
+                gridWrapper.appendChild(el);
 
-                    const cellsToFill = new Set(offsets.map(o => `${o.r},${o.c}`));
-                    for (let r = 0; r < rows; r++) {
-                        for (let c = 0; c < cols; c++) {
-                            const cellContainer = document.createElement('div');
-                            cellContainer.className = 'w-full h-full flex items-center justify-center';
-                            if (cellsToFill.has(`${r},${c}`)) {
-                                const block = document.createElement('div');
-                                block.className = 'component-block';
-                                cellContainer.appendChild(block);
-                            }
-                            plugEl.appendChild(cellContainer);
-                        }
-                    }
+                const container = document.getElementById('grid-container-area');
+                const h = container.clientHeight - 60; 
+                const w = container.clientWidth - 60;
+                const cellSize = Math.floor(Math.min(h/16, w/8));
+
+                el.style.transform = `translate(${plug.left * cellSize}px, ${plug.top * cellSize}px)`;
+                renderPlugVisuals(el, plug, cellSize);
+                makeInteractive(el, plug);
+                
+                // Update state hover listeners for keyboard features
+                el.addEventListener('mouseenter', () => { state.hoveredPlug = plug; });
+                el.addEventListener('mouseleave', () => { if(state.hoveredPlug === plug) state.hoveredPlug = null; });
+            }
+
+            function renderPlugVisuals(el, plug, cellSize) {
+                let grid = [];
+                if(plug.type === 'custom') {
+                    const coords = plug.rotations[plug.rotationIndex % plug.rotations.length];
+                    let maxR=0, maxC=0;
+                    coords.forEach(c => { maxR = Math.max(maxR, c.r); maxC = Math.max(maxC, c.c); });
+                    grid = Array(maxR+1).fill(0).map(() => Array(maxC+1).fill(0));
+                    coords.forEach(c => grid[c.r][c.c] = 1);
                 } else {
-                    const shape = plug.shape;
-                    const rows = shape.length;
-                    const cols = shape[0].length;
-                    plugEl.style.width = `${cols * cellWidth}px`;
-                    plugEl.style.height = `${rows * cellHeight}px`;
-                    plugEl.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+                    grid = plug.shape;
+                }
 
-                    for (let r = 0; r < rows; r++) {
-                        for (let c = 0; c < cols; c++) {
-                            const cellContainer = document.createElement('div');
-                            cellContainer.className = 'w-full h-full flex items-center justify-center';
-                            if (shape[r][c] === 1) {
-                                const block = document.createElement('div');
-                                block.className = 'component-block';
-                                cellContainer.appendChild(block);
+                const rows = grid.length;
+                const cols = grid[0].length;
+                
+                el.style.width = `${cols * cellSize}px`;
+                el.style.height = `${rows * cellSize}px`;
+                el.innerHTML = ''; 
+                
+                // Create label
+                const label = document.createElement('div');
+                label.className = 'component-label';
+                label.textContent = plug.name;
+                el.appendChild(label);
+                
+                el.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+                el.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
+
+                for(let r=0; r<rows; r++) {
+                    for(let c=0; c<cols; c++) {
+                        const d = document.createElement('div');
+                        d.className = 'w-full h-full relative';
+
+                        if(grid[r][c] === 1) {
+                            const block = document.createElement('div');
+                            block.className = 'component-block';
+
+                            const svgNS = "http://www.w3.org/2000/svg";
+                            const svg = document.createElementNS(svgNS, "svg");
+                            svg.classList.add("circuit-overlay");
+                            svg.setAttribute("viewBox", "0 0 100 100");
+
+                            const hasTop = (r > 0 && grid[r-1][c] === 1);
+                            const hasBottom = (r < rows-1 && grid[r+1][c] === 1);
+                            const hasLeft = (c > 0 && grid[r][c-1] === 1);
+                            const hasRight = (c < cols-1 && grid[r][c+1] === 1);
+
+                            const createLine = (x1, y1, x2, y2) => {
+                                const line = document.createElementNS(svgNS, "line");
+                                line.setAttribute("x1", x1); line.setAttribute("y1", y1);
+                                line.setAttribute("x2", x2); line.setAttribute("y2", y2);
+                                line.classList.add("circuit-line");
+                                return line;
+                            };
+
+                            const center = 50;
+                            if(hasTop) svg.appendChild(createLine(center, center, center, 0));
+                            if(hasBottom) svg.appendChild(createLine(center, center, center, 100));
+                            if(hasLeft) svg.appendChild(createLine(center, center, 0, center));
+                            if(hasRight) svg.appendChild(createLine(center, center, 100, center));
+
+                            const connections = [hasTop, hasBottom, hasLeft, hasRight].filter(Boolean).length;
+                            if (connections !== 2 || (hasTop && hasRight) || (hasTop && hasLeft) || (hasBottom && hasRight) || (hasBottom && hasLeft)) {
+                                 const circle = document.createElementNS(svgNS, "circle");
+                                 circle.setAttribute("cx", center); circle.setAttribute("cy", center);
+                                 circle.setAttribute("r", "12"); circle.classList.add("circuit-node");
+                                 svg.appendChild(circle);
+                            } else if (connections === 0) {
+                                const circle = document.createElementNS(svgNS, "circle");
+                                 circle.setAttribute("cx", center); circle.setAttribute("cy", center);
+                                 circle.setAttribute("r", "15"); circle.classList.add("circuit-node");
+                                 svg.appendChild(circle);
                             }
-                            plugEl.appendChild(cellContainer);
+
+                            block.appendChild(svg);
+                            d.appendChild(block);
                         }
+                        el.appendChild(d);
                     }
                 }
             }
+
+            // --- Keyboard Pickup / Drop Logic ---
             
-            function rotatePlug(plug) {
+            function pickupPlug(plug) {
+                if(state.heldPlug) return; // Already holding something
+                state.heldPlug = plug;
+                
+                const el = document.getElementById(plug.id);
+                if(el) {
+                    el.classList.add('held');
+                    // Temporarily calculate offset based on mouse position relative to the element to prevent "jumping"
+                    // However, for F key pickup, typically we snap center or top-left to mouse. 
+                    // Let's snap center for better UX.
+                    
+                    // Need to calculate initial hold position immediately
+                    updateHeldPlug();
+                }
+            }
+
+            function dropHeldPlug() {
+                if(!state.heldPlug) return;
+                
+                const plug = state.heldPlug;
+                const el = document.getElementById(plug.id);
+                
+                // Calculate grid position based on current mouse pos
+                const container = document.getElementById('grid-container-area');
+                const h = container.clientHeight - 60; 
+                const w = container.clientWidth - 60;
+                const cellSize = Math.floor(Math.min(h/16, w/8));
+                const gridRect = gridWrapper.getBoundingClientRect();
+
+                // Center of component is at mousePos
+                // Calculate top-left of component
+                // Width/Height of component in cells
+                let rows, cols;
                 if (plug.type === 'custom') {
-                    plug.currentRotation = (plug.currentRotation + 1) % plug.rotations.length;
+                     const coords = plug.rotations[plug.rotationIndex % plug.rotations.length];
+                     let maxR=0, maxC=0;
+                     coords.forEach(c => { maxR = Math.max(maxR, c.r); maxC = Math.max(maxC, c.c); });
+                     rows = maxR + 1;
+                     cols = maxC + 1;
+                } else {
+                     rows = plug.shape.length;
+                     cols = plug.shape[0].length;
+                }
+                
+                const compWidth = cols * cellSize;
+                const compHeight = rows * cellSize;
+
+                const relativeX = mousePos.x - gridRect.left - (compWidth/2);
+                const relativeY = mousePos.y - gridRect.top - (compHeight/2);
+
+                const col = Math.round(relativeX / cellSize);
+                const row = Math.round(relativeY / cellSize);
+
+                if (isValidPlacement(plug, row, col)) {
+                    plug.left = col;
+                    plug.top = row;
+                    
+                    el.classList.remove('held');
+                    state.heldPlug = null;
+                    
+                    el.style.transform = `translate(${col * cellSize}px, ${row * cellSize}px)`;
+                    checkPlugPower(plug);
+                    clearHighlights();
+                } else {
+                    // Invalid placement? Stay held? Or revert?
+                    // Prompt didn't specify revert. Staying held is standard.
+                    // Visual feedback shake maybe?
+                }
+            }
+
+            function updateHeldPlug() {
+                if(!state.heldPlug) return;
+                
+                const plug = state.heldPlug;
+                const el = document.getElementById(plug.id);
+                const container = document.getElementById('grid-container-area');
+                const h = container.clientHeight - 60; 
+                const w = container.clientWidth - 60;
+                const cellSize = Math.floor(Math.min(h/16, w/8));
+                const gridRect = gridWrapper.getBoundingClientRect();
+
+                // Determine size
+                let rows, cols;
+                if (plug.type === 'custom') {
+                     const coords = plug.rotations[plug.rotationIndex % plug.rotations.length];
+                     let maxR=0, maxC=0;
+                     coords.forEach(c => { maxR = Math.max(maxR, c.r); maxC = Math.max(maxC, c.c); });
+                     rows = maxR + 1;
+                     cols = maxC + 1;
+                } else {
+                     rows = plug.shape.length;
+                     cols = plug.shape[0].length;
+                }
+
+                const compWidth = cols * cellSize;
+                const compHeight = rows * cellSize;
+                
+                // Center the component on the mouse cursor
+                const x = mousePos.x - gridRect.left - (compWidth / 2);
+                const y = mousePos.y - gridRect.top - (compHeight / 2);
+                
+                el.style.transform = `translate(${x}px, ${y}px)`;
+
+                // Calculate target cells for highlighting
+                const targetCol = Math.round(x / cellSize);
+                const targetRow = Math.round(y / cellSize);
+                highlightCells(plug, targetRow, targetCol);
+            }
+
+
+            // --- Interactions (DnD) ---
+            function makeInteractive(el, plug) {
+                let isDragging = false;
+                let initialLeft, initialTop;
+                let dragOffsetCol=0, dragOffsetRow=0;
+
+                const onStart = (e) => {
+                    if(state.heldPlug) return; // Disable drag if holding something via keyboard
+
+                    if(e.type === 'touchstart' && e.touches.length > 1) {
+                        e.preventDefault();
+                        rotatePlug(plug);
+                        return;
+                    }
+                    if(e.type==='mousedown' && e.button !== 0) return; 
+
+                    isDragging = true;
+                    el.classList.add('dragging');
+                    
+                    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+
+                    const container = document.getElementById('grid-container-area');
+                    const h = container.clientHeight - 60; 
+                    const w = container.clientWidth - 60;
+                    const cellSize = Math.floor(Math.min(h/16, w/8));
+
+                    const rect = el.getBoundingClientRect();
+                    
+                    dragOffsetCol = Math.floor((clientX - rect.left) / cellSize);
+                    dragOffsetRow = Math.floor((clientY - rect.top) / cellSize);
+                    
+                    initialLeft = plug.left;
+                    initialTop = plug.top;
+
+                    document.addEventListener('mousemove', onMove);
+                    document.addEventListener('touchmove', onMove, {passive: false});
+                    document.addEventListener('mouseup', onEnd);
+                    document.addEventListener('touchend', onEnd);
+                };
+
+                const onMove = (e) => {
+                    if(!isDragging) return;
+                    e.preventDefault();
+                    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+
+                    const gridRect = gridWrapper.getBoundingClientRect();
+                    const container = document.getElementById('grid-container-area');
+                    const h = container.clientHeight - 60; 
+                    const w = container.clientWidth - 60;
+                    const cellSize = Math.floor(Math.min(h/16, w/8));
+
+                    const relativeX = clientX - gridRect.left - (dragOffsetCol * cellSize) - (cellSize/2);
+                    const relativeY = clientY - gridRect.top - (dragOffsetRow * cellSize) - (cellSize/2);
+
+                    el.style.transform = `translate(${relativeX}px, ${relativeY}px)`;
+                    
+                    const targetCol = Math.round(relativeX / cellSize);
+                    const targetRow = Math.round(relativeY / cellSize);
+                    highlightCells(plug, targetRow, targetCol);
+                };
+
+                const onEnd = (e) => {
+                    if(!isDragging) return;
+                    isDragging = false;
+                    el.classList.remove('dragging');
+                    
+                    document.removeEventListener('mousemove', onMove);
+                    document.removeEventListener('touchmove', onMove);
+                    document.removeEventListener('mouseup', onEnd);
+                    document.removeEventListener('touchend', onEnd);
+
+                    const container = document.getElementById('grid-container-area');
+                    const h = container.clientHeight - 60; 
+                    const w = container.clientWidth - 60;
+                    const cellSize = Math.floor(Math.min(h/16, w/8));
+
+                    const transform = new WebKitCSSMatrix(window.getComputedStyle(el).transform);
+                    const col = Math.round(transform.m41 / cellSize);
+                    const row = Math.round(transform.m42 / cellSize);
+
+                    if(isValidPlacement(plug, row, col)) {
+                        plug.left = col; plug.top = row;
+                        el.style.transform = `translate(${col * cellSize}px, ${row * cellSize}px)`;
+                        checkPlugPower(plug);
+                    } else {
+                        // Revert
+                        el.style.transform = `translate(${initialLeft * cellSize}px, ${initialTop * cellSize}px)`;
+                    }
+                    clearHighlights();
+                };
+
+                el.addEventListener('mousedown', onStart);
+                el.addEventListener('touchstart', onStart, {passive:false});
+                el.addEventListener('contextmenu', e => { e.preventDefault(); rotatePlug(plug); });
+            }
+
+            function rotatePlug(plug) {
+                const oldState = {
+                    shape: plug.shape ? JSON.parse(JSON.stringify(plug.shape)) : null,
+                    rotationIndex: plug.rotationIndex
+                };
+
+                if(plug.type === 'custom') {
+                    plug.rotationIndex = (plug.rotationIndex + 1) % plug.rotations.length;
                 } else {
                     const shape = plug.shape;
-                    const newShape = Array(shape[0].length).fill(0).map(() => Array(shape.length).fill(0));
-                    for(let r = 0; r < shape.length; r++) {
-                        for(let c = 0; c < shape[0].length; c++) {
-                            newShape[c][shape.length - 1 - r] = shape[r][c];
-                        }
-                    }
+                    const newShape = shape[0].map((val, index) => shape.map(row => row[index]).reverse());
                     plug.shape = newShape;
                 }
-                const plugEl = document.getElementById(plug.id);
-                renderPlugShape(plugEl, plug);
-                if(plug.isPlaced) checkPlugPower(plug);
-            }
 
-            function makeDraggable(element, plug, initialEvent) {
-                let isDragging = false, grabbedOffset = { r: 0, c: 0 };
-
-                const onMouseDown = (e) => {
-                    try {
-                        if (e.button === 2) { e.preventDefault(); rotatePlug(plug); return; }
-                        if (e.button !== 0) return;
-                        e.preventDefault();
-                        isDragging = true;
-                        element.classList.add('dragging');
-
-                        if (plug.isPlaced) {
-                            const headerColWidth = 30;
-                            const gridPlayAreaWidth = gridWrapper.clientWidth - headerColWidth;
-                            const cellWidth = gridPlayAreaWidth / GRID_COLS;
-                            const plugRect = element.getBoundingClientRect();
-                            const grabX = e.clientX - plugRect.left;
-                            const grabY = e.clientY - plugRect.top;
-                            grabbedOffset.c = Math.floor(grabX / cellWidth);
-                            grabbedOffset.r = Math.floor(grabY / cellWidth);
-                        } else {
-                            grabbedOffset = { r: 0, c: 0 };
-                        }
-
-                        document.addEventListener('mousemove', onMouseMove);
-                        document.addEventListener('mouseup', onMouseUp, { once: true });
-                         if (!plug.isPlaced) {
-                             const moveEvent = new MouseEvent('mousemove', { bubbles: true, cancelable: true, clientX: e.clientX, clientY: e.clientY });
-                             document.dispatchEvent(moveEvent);
-                         }
-                    } catch (error) { console.error("Drag start error:", error); isDragging = false; }
-                };
+                const el = document.getElementById(plug.id);
+                const container = document.getElementById('grid-container-area');
+                const h = container.clientHeight - 60; 
+                const w = container.clientWidth - 60;
+                const cellSize = Math.floor(Math.min(h/16, w/8));
                 
-                element.addEventListener('contextmenu', e => e.preventDefault());
+                renderPlugVisuals(el, plug, cellSize);
 
-                const onMouseMove = (e) => {
-                    try {
-                        if (!isDragging) return;
-                        const parentRect = gridSection.getBoundingClientRect();
-                        const headerColWidth = 30;
-                        const gridPlayAreaWidth = gridWrapper.clientWidth - headerColWidth;
-                        const cellWidth = gridPlayAreaWidth / GRID_COLS;
-                        const cellHeight = gridWrapper.clientHeight / GRID_ROWS;
-                        
-                        const newLeft = e.clientX - parentRect.left - (grabbedOffset.c * cellWidth) - (cellWidth / 2);
-                        const newTop = e.clientY - parentRect.top - (grabbedOffset.r * cellHeight) - (cellHeight / 2);
-                        element.style.left = `${newLeft}px`;
-                        element.style.top = `${newTop}px`;
-
-                        const gridRect = gridWrapper.getBoundingClientRect();
-                        const relativeX = e.clientX - gridRect.left - headerColWidth;
-                        const relativeY = e.clientY - gridRect.top;
-                        
-                        let targetCol = Math.floor(relativeX / cellWidth) - grabbedOffset.c;
-                        let targetRow = Math.floor(relativeY / cellHeight) - grabbedOffset.r;
-                        
-                        updateHoverHighlight(targetRow, targetCol, plug);
-
-                    } catch(error) { console.error("Drag move error:", error); }
-                };
-
-                const onMouseUp = (e) => {
-                    try {
-                        if (!isDragging) return;
-                        isDragging = false;
-                        element.classList.remove('dragging');
-                        document.removeEventListener('mousemove', onMouseMove);
-                        updateHoverHighlight(-1, -1, null);
-                        snapToGrid(element, plug, grabbedOffset);
-                    } catch(error) { console.error("Drag end error:", error); }
-                };
-                element.addEventListener('mousedown', onMouseDown);
-
-                 if (initialEvent) {
-                    const downEvent = new MouseEvent('mousedown', {
-                        bubbles: true, cancelable: true, clientX: initialEvent.clientX, clientY: initialEvent.clientY
-                    });
-                    element.dispatchEvent(downEvent);
-                }
-            }
-
-            function updateHoverHighlight(targetRow, targetCol, plug) {
-                document.querySelectorAll('.grid-cell-highlight').forEach(cell => cell.classList.remove('grid-cell-highlight'));
-                if (targetRow < 0 || targetCol < 0 || !plug) return;
-
-                const occupiedCells = getOccupiedCells(plug, targetRow, targetCol);
-
-                for (const cellPos of occupiedCells) {
-                     if (cellPos.r < GRID_ROWS && cellPos.c < GRID_COLS && cellPos.r >= 0 && cellPos.c >= 0) {
-                        const cell = document.getElementById(`cell-${cellPos.r}-${cellPos.c}`);
-                        if (cell) cell.classList.add('grid-cell-highlight');
-                    }
-                }
-            }
-
-            function snapToGrid(element, plug, grabbedOffset) {
-                const headerColWidth = 30;
-                const gridPlayAreaWidth = gridWrapper.clientWidth - headerColWidth;
-                const cellWidth = gridPlayAreaWidth / GRID_COLS;
-                const cellHeight = gridWrapper.clientHeight / GRID_ROWS;
-                
-                const elRect = element.getBoundingClientRect();
-                const gridRect = gridWrapper.getBoundingClientRect();
-                
-                const finalX = elRect.left + (grabbedOffset.c * cellWidth) + (cellWidth/2);
-                const finalY = elRect.top + (grabbedOffset.r * cellHeight) + (cellHeight/2);
-                
-                let anchorCol = Math.floor((finalX - gridRect.left - headerColWidth) / cellWidth);
-                let anchorRow = Math.floor((finalY - gridRect.top) / cellHeight);
-
-                let row = anchorRow - grabbedOffset.r;
-                let col = anchorCol - grabbedOffset.c;
-
-                let isOutOfBounds = false;
-                const occupiedCells = getOccupiedCells(plug, row, col);
-                for (const cellPos of occupiedCells) {
-                    if (cellPos.r < 0 || cellPos.r >= GRID_ROWS || cellPos.c < 0 || cellPos.c >= GRID_COLS) {
-                        isOutOfBounds = true;
-                        break;
-                    }
-                }
-                
-                const collision = isCollision(plug, row, col);
-
-                if (isOutOfBounds || collision) {
-                    if(!plug.isPlaced) { 
-                        cancelActiveSelection();
-                     } 
-                    else {
-                        element.style.left = `${gridWrapper.offsetLeft + headerColWidth + plug.left * cellWidth}px`;
-                        element.style.top = `${gridWrapper.offsetTop + plug.top * cellHeight}px`;
-                    }
+                if(!isValidPlacement(plug, plug.top, plug.left)) {
+                    if(plug.type === 'custom') plug.rotationIndex = oldState.rotationIndex;
+                    else plug.shape = oldState.shape;
+                    renderPlugVisuals(el, plug, cellSize);
                 } else {
-                    if (!plug.isPlaced) {
-                        state.placedPlugs.push(plug);
-                        plug.isPlaced = true;
-                        state.activeSelection = null;
-                    }
-                    plug.left = col; plug.top = row;
-                    element.style.left = `${gridWrapper.offsetLeft + headerColWidth + col * cellWidth}px`;
-                    element.style.top = `${gridWrapper.offsetTop + row * cellHeight}px`;
                     checkPlugPower(plug);
                 }
-                renderPalette();
             }
 
-            function isCollision(targetPlug, newRow, newCol) {
-                const targetCells = getOccupiedCells(targetPlug, newRow, newCol);
-                const targetCellSet = new Set(targetCells.map(c => `${c.r},${c.c}`));
+            // --- Helpers ---
 
-                for (const placed of state.placedPlugs) {
-                    if (placed.id === targetPlug.id) continue;
-                    const placedCells = getOccupiedCells(placed, placed.top, placed.left);
-                    for (const pCell of placedCells) {
-                        if (targetCellSet.has(`${pCell.r},${pCell.c}`)) {
-                            return true;
+            function getOccupiedCoords(plug, r, c) {
+                let coords = [];
+                if(plug.type === 'custom') {
+                    const offsets = plug.rotations[plug.rotationIndex % plug.rotations.length];
+                    offsets.forEach(p => coords.push({r:r+p.r, c:c+p.c}));
+                } else {
+                    for(let row=0; row<plug.shape.length; row++) {
+                        for(let col=0; col<plug.shape[0].length; col++) {
+                            if(plug.shape[row][col]===1) coords.push({r:r+row, c:c+col});
                         }
                     }
                 }
-                return false;
+                return coords;
+            }
+
+            function isValidPlacement(plug, r, c) {
+                const coords = getOccupiedCoords(plug, r, c);
+                if(coords.some(p => p.r < 0 || p.r >= GRID_ROWS || p.c < 0 || p.c >= GRID_COLS)) return false;
+                for(let other of state.placedPlugs) {
+                    if(other.id === plug.id) continue;
+                    const otherCoords = getOccupiedCoords(other, other.top, other.left);
+                    if(coords.some(p1 => otherCoords.some(p2 => p1.r === p2.r && p1.c === p2.c))) return false;
+                }
+                return true;
             }
 
             function checkPlugPower(plug) {
-                if (!plug.isPlaced) return;
-                let poweredCells = 0;
+                const coords = getOccupiedCoords(plug, plug.top, plug.left);
+                let power = 0;
+                coords.forEach(p => {
+                    if(state.powerGrid[p.r] && state.powerGrid[p.r][p.c] > 0) power++;
+                });
 
-                const occupiedCells = getOccupiedCells(plug, plug.top, plug.left);
-                const requiredCells = occupiedCells.length;
+                const el = document.getElementById(plug.id);
+                if(!el) return;
+                el.classList.remove('powered-fully', 'powered-partially');
+                if(power === coords.length && power > 0) {
+                    plug.isPowered = true; el.classList.add('powered-fully');
+                } else if(power > 0) {
+                    plug.isPowered = false; el.classList.add('powered-partially');
+                }
+            }
 
-                for(const cellPos of occupiedCells) {
-                     if (cellPos.r < GRID_ROWS && cellPos.c < GRID_COLS && state.powerGrid[cellPos.r][cellPos.c] > 0) {
-                        poweredCells++;
-                    }
+            function highlightCells(plug, r, c) {
+                clearHighlights();
+                const coords = getOccupiedCoords(plug, r, c);
+                const valid = isValidPlacement(plug, r, c);
+                coords.forEach(p => {
+                    const cell = document.getElementById(`cell-${p.r}-${p.c}`);
+                    if(cell) cell.classList.add(valid ? 'grid-cell-highlight' : 'grid-cell-invalid');
+                });
+            }
+
+            function clearHighlights() {
+                document.querySelectorAll('.grid-cell-highlight, .grid-cell-invalid')
+                    .forEach(e => e.classList.remove('grid-cell-highlight', 'grid-cell-invalid'));
+            }
+
+            function createMkRadios(id, name) {
+                const c = document.getElementById(id);
+                ['MK I','MK II','MK III'].forEach((label, i) => {
+                    const div = document.createElement('div');
+                    div.className = "flex items-center cursor-pointer";
+                    div.innerHTML = `<input type="radio" name="${name}" value="${label}" id="${name}-${i}" class="mr-1 text-blue-600 focus:ring-blue-500 bg-gray-700 border-gray-600 cursor-pointer" ${i===0?'checked':''}><label for="${name}-${i}" class="text-xs text-gray-300 cursor-pointer select-none">${label}</label>`;
+                    div.querySelector('input').addEventListener('change', () => { updateStateFromUI(); updatePowerGrid(); });
+                    c.appendChild(div);
+                });
+            }
+
+            function populateSelect(id, opts) {
+                const s = document.getElementById(id);
+                s.innerHTML = '';
+                opts.forEach(o => {
+                    const opt = document.createElement('option');
+                    opt.value = o; opt.textContent = o;
+                    s.appendChild(opt);
+                });
+            }
+
+            function addEventListeners() {
+                document.getElementById('ship-select').addEventListener('change', () => {
+                    // Full Reset on Chassis Change
+                    state.placedPlugs.forEach(p => document.getElementById(p.id)?.remove());
+                    state.placedPlugs = [];
+                    updateStateFromUI(); 
+                    updatePowerGrid();
+                });
+
+                ['reactor-select','aux1-select','aux2-select'].forEach(id => {
+                    document.getElementById(id).addEventListener('change', () => {
+                        updateStateFromUI(); updatePowerGrid();
+                    });
+                });
+                
+                // RESET ALL PLUGS BUTTON
+                const resetAllBtn = document.getElementById('reset-button');
+                if (resetAllBtn) {
+                    resetAllBtn.onclick = () => {
+                         showConfirm('Reset all components?', () => {
+                            // Remove elements
+                            state.placedPlugs.forEach(p => document.getElementById(p.id)?.remove());
+                            // Clear state
+                            state.placedPlugs = [];
+                            // Re-render palette (updates counts)
+                            renderPalette();
+                            // Re-check power (clears grid highlights)
+                            updatePowerGrid(); // Good practice to refresh grid state too
+                        });
+                    };
                 }
                 
-                const plugEl = document.getElementById(plug.id);
-                if(!plugEl) return;
-                plugEl.classList.remove('powered-fully', 'powered-partially');
-                if (requiredCells > 0 && poweredCells === requiredCells) {
-                    plug.isPowered = true; plugEl.classList.add('powered-fully');
-                } else if (poweredCells > 0) {
-                    plug.isPowered = false; plugEl.classList.add('powered-partially');
-                } else { plug.isPowered = false; }
-            }
-            
-            function resetAllPlugs() {
-                cancelActiveSelection();
-                state.placedPlugs.forEach(plug => { document.getElementById(plug.id)?.remove(); });
-                state.placedPlugs = [];
-                renderPalette();
+                // Global Key Listeners
+                document.addEventListener('keydown', (e) => {
+                    if (e.key.toLowerCase() === 'f') {
+                        if (state.heldPlug) {
+                            dropHeldPlug();
+                        } else if (state.hoveredPlug) {
+                            pickupPlug(state.hoveredPlug);
+                        }
+                    }
+                    if (e.key.toLowerCase() === 'q') {
+                        // Rotate held plug OR hovered plug
+                        const target = state.heldPlug || state.hoveredPlug;
+                        if (target) {
+                            rotatePlug(target);
+                            if(state.heldPlug) updateHeldPlug(); // Force visual update if held
+                        }
+                    }
+                });
             }
 
-            function resetCategoryPlugs(category) {
-                cancelActiveSelection();
-                const plugsToRemove = state.placedPlugs.filter(p => appData.components[p.name].category === category);
-                if (plugsToRemove.length === 0) return;
-
-                const idsToRemove = new Set(plugsToRemove.map(p => p.id));
-                plugsToRemove.forEach(p => document.getElementById(p.id)?.remove());
-                state.placedPlugs = state.placedPlugs.filter(p => !idsToRemove.has(p.id));
-                renderPalette();
+            function debounce(func, wait) {
+                let timeout;
+                return function(...args) {
+                    clearTimeout(timeout);
+                    timeout = setTimeout(() => func.apply(this, args), wait);
+                };
             }
 
             init();
@@ -936,5 +1242,3 @@
     </script>
 </body>
 </html>
-
-
