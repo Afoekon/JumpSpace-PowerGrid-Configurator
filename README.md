@@ -1,5 +1,8 @@
 🛠️ JumpSpace Power Grid Configurator
 
+> [!IMPORTANT]
+> **Deprecated.** Jump Space now includes a built-in power grid and component layout configurator in the hangar. Use the in-game configurator instead. This fan tool is no longer maintained and is kept here for reference.
+
 A browser-based tool that lets players of Jump Space visualize and configure their ship’s power grids.
 This utility helps plan power layouts for different ship chassis, reactors, and auxiliary generators before applying them in-game.
 
